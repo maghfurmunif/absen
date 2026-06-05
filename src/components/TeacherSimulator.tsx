@@ -4,6 +4,7 @@ import {
   AlertCircle, BookOpen, Upload, Image, Sparkles, RefreshCw, Smartphone, Check
 } from "lucide-react";
 import { Teacher, TokenInfo } from "../types";
+import { sandboxScan, sandboxReport, sandboxLogin } from "../utils/sandboxEngine";
 
 interface Props {
   teachers: Teacher[];
@@ -12,9 +13,10 @@ interface Props {
   activeToken: string;
   currentUser?: any;
   onLogout?: () => void;
+  isSandbox?: boolean;
 }
 
-export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, activeToken, currentUser: propCurrentUser, onLogout }: Props) {
+export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, activeToken, currentUser: propCurrentUser, onLogout, isSandbox }: Props) {
   // State Autentikasi
   const [localUser, setLocalUser] = useState<any>(null);
   const currentUser = propCurrentUser !== undefined ? propCurrentUser : localUser;
@@ -49,6 +51,19 @@ export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, a
     
     // Beri jeda efek pemindaian visual laser sapu selama 1.5 detik
     setTimeout(async () => {
+      if (isSandbox) {
+        try {
+          const res = sandboxScan(currentUser.id, activeToken);
+          setScanStatus("success");
+          setScanMessage(`[Sandbox] Presensi ${res.data.status} berhasil terverifikasi otomatis.`);
+          onStateChange();
+        } catch (error: any) {
+          setScanStatus("error");
+          setScanMessage(error.message || "Gagal scan QR.");
+        }
+        return;
+      }
+
       try {
         const response = await fetch("/api/scan", {
           method: "POST",
@@ -81,6 +96,19 @@ export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, a
     setScanMessage("Verifikasi dengan token kadaluwarsa (Titip Absen)...");
     
     setTimeout(async () => {
+      if (isSandbox) {
+        try {
+          sandboxScan(currentUser.id, "SCH-QR-EXP555");
+          setScanStatus("success");
+          setScanMessage("[Sandbox] Sukses terverifikasi.");
+          onStateChange();
+        } catch (error: any) {
+          setScanStatus("error");
+          setScanMessage(error.message || "Gagal scan QR.");
+        }
+        return;
+      }
+
       try {
         const response = await fetch("/api/scan", {
           method: "POST",
@@ -117,6 +145,24 @@ export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, a
 
     setIsLoggingIn(true);
     setLoginError("");
+
+    if (isSandbox) {
+      try {
+        const res = sandboxLogin(userToLogin, "teacher");
+        setLocalUser(res.user);
+        setSummary("");
+        setPhotoBase64(null);
+        setReportSuccess(false);
+        setScanStatus("idle");
+        setIsScanning(false);
+        onStateChange();
+      } catch (error: any) {
+        setLoginError(error.message || "Gagal login Sandbox");
+      } finally {
+        setIsLoggingIn(false);
+      }
+      return;
+    }
 
     try {
       const res = await fetch("/api/login", {
@@ -165,6 +211,20 @@ export default function TeacherSimulator({ teachers, tokenInfo, onStateChange, a
     }
 
     setIsSubmittingReport(true);
+    
+    if (isSandbox) {
+      try {
+        sandboxReport(currentUser.id, classRoom, summary, photoBase64 || "PRESET_PHOTO_SUCCESS");
+        setReportSuccess(true);
+        onStateChange();
+      } catch (error: any) {
+        alert(error.message || "Gagal mengirim laporan Sandbox.");
+      } finally {
+        setIsSubmittingReport(false);
+      }
+      return;
+    }
+
     try {
       const response = await fetch("/api/report", {
         method: "POST",

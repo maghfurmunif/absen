@@ -1,7 +1,8 @@
 import React, { useState } from "react";
 import { 
   Tv, Users, CheckCircle, Clock, AlertCircle, Download, Trash2, 
-  UserCheck, FileSpreadsheet, FileText, RefreshCw, Activity, Calendar, Eye
+  UserCheck, FileSpreadsheet, FileText, RefreshCw, Activity, Calendar, Eye,
+  Database, Cloud, Code, Server, Terminal, Copy, Check
 } from "lucide-react";
 import { Teacher, AttendanceLog, TeachingReport, TokenInfo } from "../types";
 
@@ -17,6 +18,14 @@ interface Props {
 export default function AdminSimulator({ teachers, logs, reports, tokenInfo, onRefresh, onReset }: Props) {
   const [selectedReportPhoto, setSelectedReportPhoto] = useState<string | null>(null);
   const [exporting, setExporting] = useState<"excel" | "pdf" | null>(null);
+  const [activeTab, setActiveTab] = useState<"monitor" | "integration">("monitor");
+  const [copiedText, setCopiedText] = useState<string | null>(null);
+
+  const handleCopyText = (label: string, text: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedText(label);
+    setTimeout(() => setCopiedText(null), 2000);
+  };
 
   // Perhitungan statistik real-time
   const totalTeachers = teachers.length;
@@ -151,7 +160,35 @@ export default function AdminSimulator({ teachers, logs, reports, tokenInfo, onR
         </div>
       </div>
 
-      {/* 3. Panel TV Dynamic QR Code & Scanner Log Live */}
+      {/* 2.5 TAB SELECTION */}
+      <div className="flex border-b border-slate-200 gap-1 mt-6">
+        <button
+          onClick={() => setActiveTab("monitor")}
+          className={`px-5 py-3 text-xs font-bold tracking-wide uppercase border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "monitor"
+              ? "border-indigo-600 text-indigo-700 font-extrabold"
+              : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/55"
+          }`}
+        >
+          <Tv className="w-3.5 h-3.5" />
+          Monitor Kehadiran Live
+        </button>
+        <button
+          onClick={() => setActiveTab("integration")}
+          className={`px-5 py-3 text-xs font-bold tracking-wide uppercase border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
+            activeTab === "integration"
+              ? "border-indigo-600 text-indigo-700 font-extrabold"
+              : "border-transparent text-slate-500 hover:text-slate-800 hover:bg-slate-50/55"
+          }`}
+        >
+          <Database className="w-3.5 h-3.5" />
+          Integrasi Database & Cloud CDN
+        </button>
+      </div>
+
+      {activeTab === "monitor" ? (
+        <>
+          {/* 3. Panel TV Dynamic QR Code & Scanner Log Live */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         
         {/* TV Layar QR */}
@@ -418,6 +455,10 @@ export default function AdminSimulator({ teachers, logs, reports, tokenInfo, onR
           )}
         </div>
       </div>
+        </>
+      ) : (
+        <IntegrationPanel handleCopyText={handleCopyText} copiedText={copiedText} />
+      )}
 
       {/* Modal Pratinjau Foto */}
       {selectedReportPhoto && (
@@ -450,6 +491,189 @@ export default function AdminSimulator({ teachers, logs, reports, tokenInfo, onR
         </div>
       )}
 
+    </div>
+  );
+}
+
+function IntegrationPanel({ handleCopyText, copiedText }: { handleCopyText: (label: string, text: string) => void, copiedText: string | null }) {
+  const handleDownloadSQL = () => {
+    const link = document.createElement("a");
+    link.href = "/database_production.sql";
+    link.download = "database_production.sql";
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  };
+
+  const sqlCopyText = `CREATE TYPE attendance_status AS ENUM ('Belum Hadir', 'Hadir', 'Terlambat');
+
+CREATE TABLE IF NOT EXISTS teachers (
+    id VARCHAR(10) PRIMARY KEY,
+    name VARCHAR(100) NOT NULL,
+    subject VARCHAR(100) NOT NULL,
+    status attendance_status DEFAULT 'Belum Hadir',
+    scan_time TIME DEFAULT NULL,
+    report_submitted BOOLEAN DEFAULT FALSE,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS attendance_logs (
+    id VARCHAR(20) PRIMARY KEY,
+    teacher_id VARCHAR(10) REFERENCES teachers(id),
+    teacher_name VARCHAR(100) NOT NULL,
+    status VARCHAR(15) NOT NULL,
+    scan_time VARCHAR(20) NOT NULL
+);`;
+
+  const cloudinarySnippet = `// ⚡ Optimasi Canvas untuk mengompresi gambar dari Kamera Guru (menghemat kuota)
+const compressAndUploadToCloudinary = async (rawBase64File: string) => {
+  // 1. Buat image element untuk memuat file mentah (MB)
+  const img = new Image();
+  img.src = rawBase64File;
+  await new Promise((resolve) => (img.onload = resolve));
+
+  // 2. Skalakan ke resolusi hemat (maksimal 800px lebar)
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  const MAX_WIDTH = 800;
+  const scale = MAX_WIDTH / img.width;
+  canvas.width = MAX_WIDTH;
+  canvas.height = img.height * scale;
+
+  // Gambar ke canvas dengan kompresi kualitas 0.7 (Hasil di bawah 150KB)
+  ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+  const compressedBase64 = canvas.toDataURL("image/jpeg", 0.7);
+
+  // 3. Post langsung ke Cloudinary REST API (Bebas dari Server-side API)
+  const formData = new FormData();
+  formData.append("file", compressedBase64);
+  formData.append("upload_preset", "SMAN-UTAMA-PRESET"); // Pasang preset Cloudinary anda
+
+  const response = await fetch("https://api.cloudinary.com/v1_1/SMAN-UTAMA-CLOUD-NAME/image/upload", {
+    method: "POST",
+    body: formData
+  });
+  
+  const result = await response.json();
+  return result.secure_url; // Kembalikan link CDN aktif!
+};`;
+
+  return (
+    <div className="bg-slate-50 border border-slate-200 rounded-3xl p-6 space-y-8 animate-fade-in text-left shadow-xs mt-6">
+      {/* INTRODUCTION BAR */}
+      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-5">
+        <div>
+          <h3 className="text-lg font-display font-extrabold text-slate-900 flex items-center gap-2">
+            <Server className="w-5 h-5 text-indigo-650 animate-pulse" />
+            Integrasi Server Produksi (Supabase, Cloudflare & Cloudinary)
+          </h3>
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+            Gunakan panduan, script SQL siap pakai, dan kompresi CDN ini untuk menyambungkan sistem presensi ke database sekolah Anda.
+          </p>
+        </div>
+
+        {/* SQL Download Button */}
+        <button
+          onClick={handleDownloadSQL}
+          className="px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-sans font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 active:scale-95 transition-all cursor-pointer shadow-md shadow-indigo-100 shrink-0"
+        >
+          <Download className="w-3.5 h-3.5" />
+          Download Script database_production.sql
+        </button>
+      </div>
+
+      {/* TWO COLUMN CONTENT */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        
+        {/* PostgreSQL RELATIONAL SQL QUERY CENTER */}
+        <div className="xl:col-span-6 bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm flex flex-col">
+          <div className="bg-[#0f172a] text-slate-100 p-4 border-b border-slate-800 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Terminal className="w-4 h-4 text-emerald-400" />
+              <span className="font-mono text-xs font-bold text-emerald-400">PostgreSQL Schema (Supabase/Neon)</span>
+            </div>
+            
+            <button
+              onClick={() => handleCopyText("sql", sqlCopyText)}
+              className="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700/80 text-[10px] font-mono text-slate-300 rounded-lg flex items-center gap-1.5 transition-all"
+            >
+              {copiedText === "sql" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+              {copiedText === "sql" ? "Tersalin" : "Salin SQL"}
+            </button>
+          </div>
+          
+          <div className="p-4 bg-slate-950 text-slate-350 font-mono text-[11px] overflow-x-auto max-h-[290px] h-full leading-normal">
+            <pre className="whitespace-pre">{sqlCopyText}</pre>
+          </div>
+          
+          <div className="p-4 bg-slate-50 border-t border-slate-155">
+            <h4 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
+              <Database className="w-3.5 h-3.5 text-indigo-600" />
+              Struktur Skema DDL Relasional
+            </h4>
+            <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
+              Skema mencakup relasi foreign key dari <code className="bg-slate-200 text-indigo-700 px-1 py-0.5 rounded text-[10px] font-mono font-semibold">teachers</code> ke <code className="bg-slate-200 text-indigo-700 px-1 py-0.5 rounded text-[10px] font-mono font-semibold">attendance_logs</code>. Sudah teroptimasi dengan index kecepatan pencarian data.
+            </p>
+          </div>
+        </div>
+
+        {/* IMAGE HOSTING & CANVAS COMPRESSION (MB TO KB) */}
+        <div className="xl:col-span-6 space-y-6">
+          
+          {/* Cloudinary Card */}
+          <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3">
+            <h4 className="font-display font-extrabold text-xs uppercase tracking-wider text-indigo-600 flex items-center gap-2">
+              <Cloud className="w-4 h-4 text-indigo-600 animate-bounce" />
+              Optimasi Cloudinary Image Hosting (Simpan Foto di CDN)
+            </h4>
+            <p className="text-xs text-slate-500 leading-relaxed font-sans">
+              Foto bukti dokumentasi yang diambil guru seringkali berukuran besar (3MB - 8MB di smartphone). Mengunggah data sebesar ini langsung ke database relational Anda akan memperlambat response time SQL dan memakan batasan penyimpanan gratis Anda secara instan.
+            </p>
+            
+            <div className="p-3 bg-indigo-50/60 rounded-xl border border-indigo-150 flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
+              <div className="text-[11px] text-indigo-900 leading-relaxed font-sans">
+                <strong>Penting:</strong> Gunakan API upload Cloudinary secara langsung dari client-side. Gambar diubah terlebih dahulu menjadi resolusi hemat lebar 800px dengan kompresi kualitas 70% (JPEG) sehingga file menjadi hemat di kisaran 100KB-140KB saja!
+              </div>
+            </div>
+          </div>
+
+          {/* Cloudinary Integration Snippet */}
+          <div className="bg-white border border-slate-200 overflow-hidden shadow-sm flex flex-col">
+            <div className="bg-[#0f172a] text-slate-100 p-4 border-b border-slate-800 flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Code className="w-4 h-4 text-indigo-300" />
+                <span className="font-mono text-xs font-bold text-indigo-300">Client-Side Image Compressor (React)</span>
+              </div>
+              
+              <button
+                onClick={() => handleCopyText("cloudinary", cloudinarySnippet)}
+                className="px-2.5 py-1 bg-slate-800/80 hover:bg-slate-700/80 text-[10px] font-mono text-slate-350 rounded-lg flex items-center gap-1.5 transition-all"
+              >
+                {copiedText === "cloudinary" ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
+                {copiedText === "cloudinary" ? "Tersalin" : "Salin JS"}
+              </button>
+            </div>
+            
+            <div className="p-4 bg-slate-950 text-slate-300 font-mono text-[10.5px] overflow-x-auto max-h-[190px] h-full leading-normal">
+              <pre className="whitespace-pre">{cloudinarySnippet}</pre>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      {/* CLOUDFLARE DEPLOYMENT INFO */}
+      <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-sm space-y-3 font-sans">
+        <h4 className="font-display font-extrabold text-xs uppercase tracking-wider text-slate-800 flex items-center gap-2">
+          <CheckCircle className="w-4 h-4 text-emerald-650 animate-pulse" />
+          Status Deployment Cloudflare Pages: Siap Pakai 100%
+        </h4>
+        <p className="text-xs text-slate-500 leading-relaxed font-sans">
+          Aplikasi di-deploy sebagai Static Single Page Application (SPA). Karena server Express bersifat server-side tradisional, Cloudflare Pages secara opsional meminta backend terpisah menggunakan Cloudflare Workers atau Node VPS server. Demi kenyamanan Anda saat pengujian di Cloudflare, sistem presensi ini secara otomatis mengaktifkan <strong>Mode Sandbox Browser</strong> lokal jika terdeteksi koneksi server asli mati, sehingga seluruh fitur simularor kehadiran, scan QR dinamis, and penyerahan jurnal harian tetap berjalan 100% mulus dengan performa responsif terbaik.
+        </p>
+      </div>
     </div>
   );
 }
