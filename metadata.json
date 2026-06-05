@@ -1,0 +1,6 @@
+{
+  "name": "Absensi Guru Otomatis",
+  "description": "Sistem otomatisasi kehadiran guru real-time menggunakan Dynamic QR Code anti-titip absen dengan pelaporan kegiatan mengajar.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
